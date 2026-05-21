@@ -1,0 +1,18 @@
+{
+    "src": [
+        "pages/Login",
+        "pages/Register",
+        "pages/ForgetPassword",
+        "pages/Index",
+        "pages/WordLibrary",
+        "pages/WordLearning",
+        "pages/WordCarousel",
+        "pages/StudyRecords",
+        "pages/Settings",
+        "pages/MainPage",
+        "pages/FavoritesPage",
+        "pages/ListeningPage",
+        "pages/EditProfilePage"
+
+    ]
+}

@@ -1,0 +1,10 @@
+{
+  "modelVersion": "6.0.0",
+  "description": "基于 HarmonyOS 的智能英语词汇学习软件。支持单词记忆、听力练习、收藏复习、学习记录追踪等功能，帮助用户高效扩充词汇量。",
+  "dependencies": {
+  },
+  "devDependencies": {
+    "@ohos/hypium": "1.0.24",
+    "@ohos/hamock": "1.0.0"
+  }
+}
