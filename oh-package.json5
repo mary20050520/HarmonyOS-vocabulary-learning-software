@@ -1,6 +1,6 @@
 {
   "modelVersion": "6.0.0",
-  "description": "基于 HarmonyOS 的智能英语词汇学习软件。支持单词记忆、听力练习、收藏复习、学习记录追踪等功能，帮助用户高效扩充词汇量。",
+  "description": "巧计英语：基于 HarmonyOS 的全场景智能学习平台。通过艾宾浩斯调度与策略化学习计划，实现新词学习、听力训练、收藏复习与进度追踪。",
   "dependencies": {
   },
   "devDependencies": {

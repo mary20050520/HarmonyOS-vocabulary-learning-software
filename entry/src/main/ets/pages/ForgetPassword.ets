@@ -1,5 +1,6 @@
 import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
+import { LocalAuthService } from '../common/LocalAuthService';
 
 @Entry
 @Component
@@ -16,7 +17,6 @@ struct ForgetPassword {
     Column({ space: 24 }) {
       this.buildHeader();
 
-      // 根据不同步骤显示不同表单
       if (this.step === 1) {
         this.buildPhoneEmailForm();
       } else if (this.step === 2) {
@@ -50,7 +50,6 @@ struct ForgetPassword {
     .margin({ bottom: 40 });
   }
 
-  // 根据步骤获取标题文本
   private getTitleText(): string {
     switch (this.step) {
       case 1: return '忘记密码';
@@ -60,7 +59,6 @@ struct ForgetPassword {
     }
   }
 
-  // 根据步骤获取副标题文本
   private getSubtitleText(): string {
     switch (this.step) {
       case 1: return '请输入注册的手机号或邮箱';
@@ -182,7 +180,6 @@ struct ForgetPassword {
       });
   }
 
-  // 处理各步骤的动作
   private handleAction() {
     switch (this.step) {
       case 1:
@@ -197,7 +194,6 @@ struct ForgetPassword {
     }
   }
 
-  // 验证手机号或邮箱
   private validatePhoneOrEmail() {
     if (!this.phoneOrEmail) {
       promptAction.showToast({
@@ -207,7 +203,6 @@ struct ForgetPassword {
       return;
     }
 
-    // 简单验证格式
     const isPhone = /^1[3-9]\d{9}$/.test(this.phoneOrEmail);
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.phoneOrEmail);
 
@@ -219,34 +214,26 @@ struct ForgetPassword {
       return;
     }
 
-    // 验证通过，进入下一步
     this.step = 2;
-    // 自动发送验证码
     this.sendVerificationCode();
   }
 
-  // 发送验证码
   private sendVerificationCode() {
-    // 模拟发送验证码
     promptAction.showToast({
       message: `验证码已发送至 ${this.maskPhoneOrEmail()}`,
       duration: 2000
     });
 
-    // 开始倒计时
     this.startCountDown();
   }
 
-  // 手机号/邮箱脱敏显示
   private maskPhoneOrEmail(): string {
     const isPhone = /^1[3-9]\d{9}$/.test(this.phoneOrEmail);
     if (isPhone) {
-      // 不使用解构赋值，改为传统方式
       const firstPart = this.phoneOrEmail.substring(0, 3);
       const lastPart = this.phoneOrEmail.substring(7);
       return firstPart + '****' + lastPart;
     } else {
-      // 处理邮箱，不使用解构赋值
       const parts = this.phoneOrEmail.split('@');
       const local = parts[0];
       const domain = parts[1] || '';
@@ -258,7 +245,6 @@ struct ForgetPassword {
     }
   }
 
-  // 开始倒计时
   private startCountDown() {
     this.isCounting = true;
     this.countDown = 60;
@@ -272,7 +258,6 @@ struct ForgetPassword {
     }, 1000);
   }
 
-  // 验证验证码
   private validateVerificationCode() {
     if (!this.verificationCode) {
       promptAction.showToast({
@@ -282,7 +267,6 @@ struct ForgetPassword {
       return;
     }
 
-    // 简单验证验证码格式（这里仅做长度验证）
     if (this.verificationCode.length !== 6) {
       promptAction.showToast({
         message: '请输入6位验证码',
@@ -291,7 +275,6 @@ struct ForgetPassword {
       return;
     }
 
-    // 模拟验证码验证成功
     promptAction.showToast({
       message: '验证成功',
       duration: 2000
@@ -299,8 +282,7 @@ struct ForgetPassword {
     this.step = 3;
   }
 
-  // 验证新密码
-  private validateNewPassword() {
+  private async validateNewPassword() {
     if (this.newPassword.length < 6) {
       promptAction.showToast({
         message: '密码长度至少为6位',
@@ -317,13 +299,24 @@ struct ForgetPassword {
       return;
     }
 
-    // 模拟密码重置成功
-    promptAction.showToast({
-      message: '密码重置成功',
-      duration: 2000
-    });
+    const resetOk = await LocalAuthService.resetPassword(
+      getContext(this),
+      this.phoneOrEmail,
+      this.newPassword
+    );
 
-    // 重置成功后返回登录页
+    if (resetOk) {
+      promptAction.showToast({
+        message: '密码重置成功',
+        duration: 2000
+      });
+    } else {
+      promptAction.showToast({
+        message: '未找到该用户名，本地密码重置仅支持已注册的本地账号',
+        duration: 3000
+      });
+    }
+
     setTimeout(() => {
       try {
         router.back({ url: 'pages/Login' });

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap');
+  body{font-family:'Noto Sans SC','Microsoft YaHei',sans-serif;background:#fff;display:flex;justify-content:center;padding:36px;color:#222;}
+  .v{display:flex;flex-direction:column;align-items:center;gap:20px;}
+  h3{font-size:15px;margin-bottom:6px;}
+  .section{border:1.5px solid #333;padding:16px 24px;display:flex;flex-direction:column;align-items:center;gap:10px;}
+  .section-title{font-size:11px;font-weight:600;margin-bottom:4px;text-align:center;}
+  .ns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;}
+  .box{border:1px solid #555;padding:8px 14px;font-size:11px;text-align:center;min-width:100px;}
+  .box b{font-size:12px;display:block;margin-bottom:3px;}
+  .box span{font-size:9px;color:#777;display:block;line-height:1.4;}
+  .file{text-align:center;font-size:10px;padding:6px 12px;border:1px solid #888;border-style:dashed;}
+  .mem{text-align:center;font-size:10px;padding:6px 12px;border:1px solid #aaa;border-style:dotted;}
+  .conn{font-size:20px;color:#aaa;line-height:1;}
+</style>
+</head>
+<body>
+<div class="v">
+
+<h3>本地存储物理规划</h3>
+
+<div class="section">
+  <div class="section-title">@kit.ArkData &mdash; Preferences (4 命名空间)</div>
+  <div class="ns">
+    <div class="box">
+      <b>user_prefs</b>
+      <span>local_users / username<br>dailyGoal / planMode<br>signature / avatarUri<br>当日进度快照</span>
+    </div>
+    <div class="box">
+      <b>word_prefs</b>
+      <span>words (词库 JSON)<br>word_mastery (Map)<br>word_examples (缓存)<br>同步元数据</span>
+    </div>
+    <div class="box">
+      <b>study_records</b>
+      <span>records (StudyRecord[])<br>上限 5000 条<br>旧记录自动淘汰</span>
+    </div>
+    <div class="box">
+      <b>user_favorites</b>
+      <span>favorite_ids (String[])<br>收藏/取消原子操作</span>
+    </div>
+  </div>
+</div>
+
+<div class="conn">&#8595;</div>
+
+<div class="section">
+  <div class="section-title">@kit.CoreFileKit &mdash; 沙箱文件</div>
+  <div class="ns">
+    <div class="file">
+      <b>filesDir/user_info.json</b>
+      <span>userId · savedUsername<br>savedPassword · rememberMe</span>
+    </div>
+    <div class="file">
+      <b>filesDir/avatar_{ts}.png</b>
+      <span>PhotoViewPicker 选取<br>跨沙箱复制持久化</span>
+    </div>
+    <div class="file">
+      <b>cacheDir/pronunciation_{ts}.mp3</b>
+      <span>有道发音临时缓存<br>系统可自动清理</span>
+    </div>
+  </div>
+</div>
+
+<div class="conn">&#8595;</div>
+
+<div class="section">
+  <div class="section-title">@kit.ArkUI &mdash; AppStorage (内存)</div>
+  <div class="ns">
+    <div class="mem">
+      <b>globalRefreshSignal</b>
+      <span>Date.now() 时间戳信令<br>@StorageProp + @Watch</span>
+    </div>
+    <div class="mem">
+      <b>currentUsername</b>
+      <span>@StorageLink<br>双向同步</span>
+    </div>
+    <div class="mem">
+      <b>currentSignature</b>
+      <span>@StorageLink<br>双向同步</span>
+    </div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

@@ -1,9 +1,11 @@
 import promptAction from '@ohos.promptAction';
-import { http } from '@kit.NetworkKit';
 import { fileIo } from '@kit.CoreFileKit';
 import router from '@ohos.router';
-import { AppConfig } from '../common/AppConfig';
+import { preferences } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { LocalAuthService } from '../common/LocalAuthService';
+
+
 
 interface ClsUser {
   id: number;
@@ -12,13 +14,6 @@ interface ClsUser {
   type: string;
 }
 
-interface ClsResponse<T> {
-  statusCode: number;
-  message: string;
-  data?: T;
-}
-
-// 定义存入 JSON 文件的对象结构
 interface LocalUserCache {
   userId?: number;
   username?: string;
@@ -36,12 +31,8 @@ struct Login {
   @State rememberMe: boolean = false;
   @State isLoading: boolean = false;
 
-  // 定义文件名
   private readonly FILE_NAME = 'user_info.json';
 
-  // ------------------------- 核心逻辑区域 (JSON存储 & 网络请求) -------------------------
-
-  // toast 封装
   private showToast(message: string): void {
     try {
       promptAction.showToast({ message: message, duration: 2000 });
@@ -50,7 +41,6 @@ struct Login {
     }
   }
 
-  // 页面加载执行：读取 JSON 文件
   async aboutToAppear(): Promise<void> {
     try {
       const context = getContext(this);
@@ -67,7 +57,6 @@ struct Login {
           this.password = cache.savedPassword || '';
           this.rememberMe = cache.rememberMe || false;
 
-          // 如果没有记住密码，但在 JSON 里存了上次登录的用户名（如注册回填），恢复用户名
           if (!this.username && cache.username) {
             this.username = cache.username;
           }
@@ -78,7 +67,6 @@ struct Login {
     }
   }
 
-  // 保存本地用户信息：写入 JSON 文件
   private async saveLoginInfo(user: ClsUser): Promise<void> {
     try {
       const context = getContext(this);
@@ -110,35 +98,28 @@ struct Login {
     }
   }
 
-  // 网络请求登录
-  private async loginRequest(username: string, password: string): Promise<ClsResponse<ClsUser>> {
-    return new Promise((resolve, reject) => {
-      const httpRequest = http.createHttp();
-      // 这里保持连接你的 Visual Studio 后端
-      const url =
-        `${AppConfig.BASE_URL}/Users/Login?username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`;
+  private async localLogin(username: string, password: string): Promise<ClsUser> {
+    const context = getContext(this);
+    const localUser = await LocalAuthService.login(context, username, password);
 
-      httpRequest.request(url, {
-        method: http.RequestMethod.GET,
-        connectTimeout: 8000,
-        readTimeout: 8000
-      })
-        .then(response => {
-          try {
-            const json = JSON.parse(response.result as string) as ClsResponse<ClsUser>;
-            resolve(json);
-          } catch (_) {
-            reject(new Error("解析服务器响应失败"));
-          }
-        })
-        .catch(() => {
-          reject(new Error("网络连接错误"));
-        })
-        .finally(() => httpRequest.destroy());
+    await preferences.getPreferences(context, 'user_prefs').then(prefs => {
+      prefs.put('username', localUser.username);
+      prefs.put('userType', localUser.type);
+      prefs.flush();
     });
+
+    AppStorage.setOrCreate('currentUsername', localUser.username);
+
+    return {
+      id: localUser.userId,
+      name: localUser.username,
+      password: '',
+      type: localUser.type
+    };
   }
 
-  // 登录按钮逻辑
+
+
   private async handleLogin(): Promise<void> {
     if (!this.username.trim()) {
       this.showToast("请输入用户名");
@@ -152,14 +133,9 @@ struct Login {
     this.isLoading = true;
 
     try {
-      const res = await this.loginRequest(this.username, this.password);
+      const userData = await this.localLogin(this.username, this.password);
 
-      if (res.statusCode !== 200 || !res.data) {
-        this.showToast(res.message || "用户名或密码错误");
-        return;
-      }
-
-      await this.saveLoginInfo(res.data);
+      await this.saveLoginInfo(userData);
 
       this.showToast("登录成功");
       setTimeout(() => {
@@ -167,15 +143,12 @@ struct Login {
       }, 1000);
 
     } catch (error) {
-      // 兼容 Error 对象和自定义错误
       const errMsg = error instanceof Error ? error.message : "登录异常";
       this.showToast(errMsg);
     } finally {
       this.isLoading = false;
     }
   }
-
-  // ------------------------- 路由跳转辅助方法 -------------------------
 
   private navigationToMain(): void {
     router.replaceUrl({ url: 'pages/MainPage' })
@@ -199,8 +172,6 @@ struct Login {
       });
   }
 
-  // ------------------------- UI 构建区域 (还原截图样式) -------------------------
-
   build() {
     Column({ space: 24 }) {
       this.buildHeader()
@@ -211,7 +182,7 @@ struct Login {
     .width('100%')
     .height('100%')
     .padding({ left: 32, right: 32, top: 80 })
-    .backgroundColor('#F5F5F5') // 灰色背景
+    .backgroundColor('#F5F5F5')
   }
 
   @Builder
@@ -244,7 +215,7 @@ struct Login {
       .width('100%')
       .height(48)
       .fontSize(16)
-      .backgroundColor('#FFFFFF') // 白色背景输入框
+      .backgroundColor('#FFFFFF')
       .borderRadius(8)
       .enabled(!this.isLoading)
       .onChange((value: string) => {
@@ -258,7 +229,7 @@ struct Login {
       .width('100%')
       .height(48)
       .fontSize(16)
-      .backgroundColor('#FFFFFF') // 白色背景输入框
+      .backgroundColor('#FFFFFF')
       .borderRadius(8)
       .type(InputType.Password)
       .enabled(!this.isLoading)
@@ -303,7 +274,7 @@ struct Login {
     }
     .width('100%')
     .height(48)
-    .backgroundColor(this.isLoading ? '#CCE7FF' : '#007AFF') // 蓝色按钮
+    .backgroundColor(this.isLoading ? '#CCE7FF' : '#007AFF')
     .borderRadius(8)
     .enabled(!this.isLoading)
     .onClick(() => {
@@ -314,7 +285,6 @@ struct Login {
   @Builder
   buildOtherActions() {
     Column({ space: 16 }) {
-      // 注册链接
       Row() {
         Text('没有账号？')
           .fontSize(14)
@@ -327,8 +297,6 @@ struct Login {
             this.navigationToRegister();
           })
       }
-
-      // 忘记密码
       Text('忘记密码？')
         .fontSize(14)
         .fontColor('#007AFF')
@@ -337,7 +305,6 @@ struct Login {
           this.navigationToForgetPassword();
         })
 
-      // 直接进入主页面 (开发测试用)
       Text('直接进入主页面')
         .fontSize(14)
         .fontColor('#007AFF')

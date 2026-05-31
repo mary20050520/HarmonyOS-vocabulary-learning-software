@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap');
+  body{font-family:'Noto Sans SC','Microsoft YaHei',sans-serif;background:#fff;display:flex;justify-content:center;padding:40px 16px;color:#222;}
+  .wrap{width:680px;display:flex;flex-direction:column;align-items:center;}
+
+  /* Donut */
+  .donut{position:relative;width:200px;height:200px;margin-bottom:24px;}
+  .donut svg{transform:rotate(-90deg);}
+  .donut .center{position:absolute;top:0;left:0;width:200px;height:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  .donut .center .big{font-size:42px;font-weight:700;color:#2d7d4a;line-height:1;}
+  .donut .center .sm{font-size:11px;color:#888;}
+
+  /* Grid */
+  .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;width:100%;margin-bottom:18px;}
+  .card{padding:14px 12px;text-align:center;border-radius:2px;}
+  .card .name{font-size:11px;font-weight:500;margin-bottom:6px;}
+  .card .rate{font-size:24px;font-weight:700;}
+  .card .detail{font-size:10px;color:#777;margin-top:4px;}
+  .card.pass{background:#ecf7ec;border:1px solid #c3e6c3;}
+  .card.pass .rate{color:#2d7d4a;}
+  .card.fix{background:#fef5ec;border:1px solid #f0d4a0;}
+  .card.fix .rate{color:#e67e22;}
+
+  /* Bottom row */
+  .bottom{display:flex;gap:12px;width:100%;}
+  .tag{flex:1;text-align:center;padding:10px;font-size:18px;font-weight:600;border:1px solid #ddd;border-radius:2px;}
+  .tag .t-label{display:block;font-size:10px;font-weight:400;color:#888;margin-top:2px;}
+  .tag.green{color:#2d7d4a;border-color:#c3e6c3;background:#f7fdf7;}
+  .tag.orange{color:#e67e22;border-color:#f0d4a0;background:#fefaf5;}
+  .tag.gray{color:#333;}
+
+  .stress{font-size:10px;color:#999;text-align:center;margin-top:16px;line-height:1.6;}
+  .stress b{color:#555;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h3 style="font-size:15px;font-weight:600;margin-bottom:20px;">测试用例通过率统计</h3>
+
+<div class="donut">
+  <svg width="200" height="200" viewBox="0 0 120 120">
+    <circle cx="60" cy="60" r="52" fill="none" stroke="#f0f0f0" stroke-width="12"/>
+    <circle cx="60" cy="60" r="52" fill="none" stroke="#2d7d4a" stroke-width="12"
+      stroke-dasharray="324.6 340" stroke-linecap="butt"/>
+  </svg>
+  <div class="center">
+    <span class="big">98.8%</span>
+    <span class="sm">72 / 73 条通过</span>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card pass"><div class="name">账号与本地管理</div><div class="rate">100%</div><div class="detail">12 / 12 条</div></div>
+  <div class="card pass"><div class="name">闪卡特训与调度机</div><div class="rate">100%</div><div class="detail">15 / 15 条</div></div>
+  <div class="card pass"><div class="name">词库管理与lazy-load</div><div class="rate">100%</div><div class="detail">10 / 10 条</div></div>
+  <div class="card pass"><div class="name">去重听力多反馈判分</div><div class="rate">100%</div><div class="detail">12 / 12 条</div></div>
+  <div class="card pass"><div class="name">复习收藏与洗牌矩阵</div><div class="rate">100%</div><div class="detail">9 / 9 条</div></div>
+  <div class="card pass"><div class="name">学习数据大盘策略看板</div><div class="rate">100%</div><div class="detail">8 / 8 条</div></div>
+  <div class="card fix" style="grid-column:span 2;"><div class="name">个人中心与数据清理</div><div class="rate">85.7%</div><div class="detail">6 / 7 条 · 历史缺陷已闭环</div></div>
+</div>
+
+<div class="bottom">
+  <div class="tag green">73<span class="t-label">用例总数</span></div>
+  <div class="tag green">72<span class="t-label">条通过</span></div>
+  <div class="tag orange">1<span class="t-label">已修复闭环</span></div>
+  <div class="tag gray">0<span class="t-label">闪退 / 崩溃</span></div>
+</div>
+
+<div class="stress">
+  弱网阻断压力测试 &mdash; 多次强制断网 / 恢复循环
+  <br><b>应用零闪退 &middot; 核心学习功能全链路可用 &middot; 高鲁棒性</b>
+</div>
+
+</div>
+</body>
+</html>

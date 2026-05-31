@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap');
+  body{font-family:'Noto Sans SC','Microsoft YaHei',sans-serif;background:#fff;display:flex;justify-content:center;padding:40px 10px;color:#222;}
+  .wrap{width:720px;}
+  h3{text-align:center;font-size:16px;margin-bottom:18px;}
+  .flow{display:flex;flex-direction:column;align-items:center;gap:0;}
+  .node{padding:8px 20px;border:1.5px solid #333;font-size:12px;text-align:center;border-radius:2px;}
+  .node.green{border-color:#2d7d4a;color:#2d7d4a;}
+  .node.red{border-color:#c0392b;color:#c0392b;}
+  .node.orange{border-color:#e67e22;color:#e67e22;}
+  .down{font-size:18px;color:#777;padding:2px 0;}
+  .side{display:flex;gap:16px;align-items:flex-start;}
+  .branch{display:flex;flex-direction:column;align-items:center;}
+  .branch-label{font-size:10px;color:#888;margin-bottom:2px;}
+  .merge{display:flex;flex-direction:column;align-items:center;}
+  .up-arrow{font-size:14px;color:#777;line-height:1;}
+  .footnote{text-align:center;font-size:10px;color:#aaa;margin-top:20px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h3>弱网熔断与本地接管 — 决策流</h3>
+
+<div class="flow">
+
+  <div class="node">用户发起学习请求</div>
+  <div class="down">&#8595;</div>
+
+  <div class="node">LocalDataService.getWords()</div>
+  <div class="down">&#8595;</div>
+
+  <div class="node">尝试 fetchRealExamples() 获取云端例句</div>
+  <div class="down">&#8595;</div>
+
+  <div class="side">
+    <div class="branch">
+      <div class="branch-label">网络正常</div>
+      <div class="node green">返回远程例句</div>
+    </div>
+    <div class="branch">
+      <div class="branch-label">超时 / 断网</div>
+      <div class="node red">HTTP 超时 → null</div>
+      <div class="down">&#8595;</div>
+      <div class="node orange">降级 GitHub 词库</div>
+      <div class="down">&#8595;</div>
+      <div class="node orange">降级 Preferences 缓存</div>
+      <div class="down">&#8595;</div>
+      <div class="node orange">降级 60词种子库</div>
+    </div>
+  </div>
+
+  <div class="down" style="margin-top:4px;">&#8595;</div>
+
+  <div class="node green">例句生成:</div>
+
+  <div class="side" style="margin-top:4px;">
+    <div class="branch">
+      <div class="node green">远程例句 (api.dictionaryapi.dev)</div>
+    </div>
+    <div class="branch">
+      <div class="node orange">generateExample() 模板生成</div>
+      <div class="branch-label" style="margin-top:2px;">解析释义 n./v./adj./adv. → 匹配模板</div>
+    </div>
+  </div>
+
+  <div class="down" style="margin-top:8px;">&#8595;</div>
+
+  <div class="node">用户开始学习 · 提交记录</div>
+  <div class="down">&#8595;</div>
+
+  <div class="side">
+    <div class="branch">
+      <div class="node">submitRecord() → Preferences</div>
+    </div>
+    <div class="branch">
+      <div class="node">updateWordMastery() +5 / -8</div>
+    </div>
+  </div>
+
+  <div class="down" style="margin-top:6px;">&#8595;</div>
+
+  <div class="node green">网络恢复 → 后台静默同步例句 & 记录</div>
+
+</div>
+
+<p class="footnote">降级链路：云端API → GitHub词库 → Preferences缓存 → 内置种子词 → 模板例句生成</p>
+
+</div>
+</body>
+</html>

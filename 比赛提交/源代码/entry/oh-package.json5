@@ -1,0 +1,10 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "巧计英语入口模块，提供学习计划、复习调度与多场景学习能力。",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {}
+}
+

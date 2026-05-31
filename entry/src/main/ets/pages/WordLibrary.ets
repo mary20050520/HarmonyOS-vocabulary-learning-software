@@ -1,9 +1,6 @@
 import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
-import { preferences } from '@kit.ArkData';
-import { http } from '@kit.NetworkKit';
-// 务必确保 AppConfig 路径正确
-import { AppConfig } from '../common/AppConfig';
+import { LocalDataService } from '../common/LocalDataService';
 
 interface Word {
   id: string;
@@ -15,13 +12,6 @@ interface Word {
   masteryLevel: number;
 }
 
-// 定义后端返回的数据结构
-class WordsResponse {
-  statusCode: number = 0;
-  message: string = '';
-  data: Word[] = [];
-}
-
 @Entry
 @Component
 struct WordLibrary {
@@ -31,102 +21,114 @@ struct WordLibrary {
   @State showForm: boolean = false;
   @State editingWord: Word | null = null;
   @State isLoading: boolean = false;
+  @State visibleCount: number = 30;
+  @State totalFiltered: number = 0;
+  private allWords: Word[] = [];
+  private filterResult: Word[] = [];
 
   @State formWord: string = '';
   @State formPhonetic: string = '';
   @State formDefinition: string = '';
   @State formExample: string = '';
-  @State formCategory: string = '四级';
+  @State formCategory: string = '';
 
   @State selectOptions: SelectOption[] = [];
+  @State sourceLabel: string = '-';
+  @State syncAtLabel: string = '-';
 
   aboutToAppear() {
-    // 1. 获取首页传来的参数
     const params = router.getParams() as Record<string, string>;
     if (params && params['keyword']) {
       this.searchTerm = params['keyword'];
-      // 自动触发搜索逻辑（因为下面 loadData 会用到 this.searchTerm 进行过滤吗？
-      // 注意：你的原始代码是在本地 filteredWords 中过滤的，所以只要设置了 searchTerm，列表就会自动更新）
     }
-
     this.loadData();
   }
 
   private async loadData() {
     this.isLoading = true;
     try {
-      const httpRequest = http.createHttp();
-      const url = `${AppConfig.BASE_URL}/Words/List`;
-      console.info(`正在请求单词库: ${url}`);
-
-      const response = await httpRequest.request(url, {
-        method: http.RequestMethod.GET,
-        expectDataType: http.HttpDataType.STRING,
-        connectTimeout: 5000,
-        readTimeout: 5000
-      });
-
-      if (response.responseCode === 200) {
-        const res = JSON.parse(response.result as string) as WordsResponse;
-        if (res.statusCode === 200 && res.data) {
-          this.words = res.data;
-          this.updateSelectOptions();
-          this.saveWordsToPreferences();
-          this.isLoading = false;
-          return;
-        }
-      }
-    } catch (error) {
-      console.error(`网络请求失败: ${JSON.stringify(error)}`);
-    }
-
-    try {
-      const prefs = await preferences.getPreferences(getContext(this), 'word_prefs');
-      const storedWords = await prefs.get('words', '[]');
-      this.words = JSON.parse(storedWords as string);
+      this.allWords = await LocalDataService.getWords(getContext(this)) as Word[];
       this.updateSelectOptions();
-
-      if (this.words.length === 0) {
-        promptAction.showToast({ message: '暂无数据，请连接服务器', duration: 2000 });
-      } else {
-        promptAction.showToast({ message: '已加载本地缓存数据', duration: 2000 });
-      }
+      this.applyFilter();
+      await this.loadCacheMeta();
     } catch (e) {
-      console.error('本地缓存读取失败');
+      promptAction.showToast({ message: '词库加载失败' });
     } finally {
       this.isLoading = false;
     }
   }
 
-  private updateSelectOptions() {
-    const categories = new Set(this.words.map(w => w.category));
-    const options: SelectOption[] = [{ value: '所有类别' }];
-    categories.forEach(c => {
-      // 过滤掉 undefined 或 null 的分类
-      if (c) options.push({ value: c });
-    });
-    this.selectOptions = options;
+  private applyFilter() {
+    this.filterResult = this.allWords.filter(w =>
+      (this.selectedCategory === 'all' || w.category === this.selectedCategory) &&
+      (w.word.toLowerCase().includes(this.searchTerm.toLowerCase()) ||
+        w.definition.toLowerCase().includes(this.searchTerm.toLowerCase()))
+    );
+    this.totalFiltered = this.filterResult.length;
+    this.words = this.filterResult.slice(0, Math.min(this.visibleCount, this.totalFiltered));
   }
 
-  private async saveWordsToPreferences() {
-    try {
-      const prefs = await preferences.getPreferences(getContext(this), 'word_prefs');
-      await prefs.put('words', JSON.stringify(this.words));
-      await prefs.flush();
-    } catch { }
+  private loadMore() {
+    this.visibleCount += 30;
+    this.words = this.filterResult.slice(0, Math.min(this.visibleCount, this.totalFiltered));
+  }
+
+  private updateSelectOptions() {
+    this.selectOptions = [
+      { value: '所有类别' },
+      { value: '四级' },
+      { value: '六级' },
+      { value: '雅思' }
+    ];
   }
 
   private async saveWords() {
-    await this.saveWordsToPreferences();
-    this.updateSelectOptions();
+    try {
+      await LocalDataService.saveWords(getContext(this), this.allWords);
+      this.updateSelectOptions();
+      this.applyFilter();
+      await this.loadCacheMeta();
+    } catch (e) {
+    }
   }
 
-  private filteredWords(): Word[] {
-    return this.words.filter(w =>
-    (this.selectedCategory === 'all' || w.category === this.selectedCategory) &&
-      (w.word.toLowerCase().includes(this.searchTerm.toLowerCase()) ||
-      w.definition.toLowerCase().includes(this.searchTerm.toLowerCase()))
-    );
+  private async loadCacheMeta() {
+    try {
+      const meta = await LocalDataService.getWordCacheMeta(getContext(this));
+      if (meta.source === 'api') {
+        this.sourceLabel = '云端下载';
+      } else if (meta.source === 'cache') {
+        this.sourceLabel = '本地缓存';
+      } else if (meta.source === 'seed') {
+        this.sourceLabel = '内置词库';
+      } else {
+        this.sourceLabel = '未初始化';
+      }
+      this.syncAtLabel = meta.lastSyncAt && meta.lastSyncAt.length > 0 ? meta.lastSyncAt : '-';
+    } catch (e) {
+      this.sourceLabel = '-';
+      this.syncAtLabel = '-';
+    }
+  }
+
+  private async clearWordCache() {
+    try {
+      const res = await promptAction.showDialog({
+        title: '删除词库缓存',
+        message: '确认删除本地缓存词库？删除后将按网络状态重新加载。',
+        buttons: [
+          { text: '取消', color: '#999999' },
+          { text: '删除', color: '#FF3B30' }
+        ]
+      });
+      if (res.index !== 1) {
+        return;
+      }
+      await LocalDataService.clearWordCache(getContext(this));
+      promptAction.showToast({ message: '词库缓存已删除' });
+      await this.loadData();
+    } catch (e) {
+    }
   }
 
   private openForm(word?: Word) {
@@ -136,14 +138,14 @@ struct WordLibrary {
       this.formPhonetic = word.phonetic || '';
       this.formDefinition = word.definition;
       this.formExample = word.example || '';
-      this.formCategory = word.category || '日常';
+      this.formCategory = word.category || '';
     } else {
       this.editingWord = null;
       this.formWord = '';
       this.formPhonetic = '';
       this.formDefinition = '';
       this.formExample = '';
-      this.formCategory = '日常';
+      this.formCategory = '';
     }
     this.showForm = true;
   }
@@ -154,26 +156,30 @@ struct WordLibrary {
   }
 
   private async submitForm() {
-    if (!this.formWord.trim() || !this.formDefinition.trim()) {
-      try { promptAction.showToast({ message: '单词和释义不能为空', duration: 2000 }); } catch {}
+    if (!this.formWord.trim()) {
+      try { promptAction.showToast({ message: '请输入单词拼写', duration: 2000 }); } catch (e) {}
+      return;
+    }
+    if (!this.formDefinition.trim()) {
+      try { promptAction.showToast({ message: '释义不能为空，请手动输入', duration: 2000 }); } catch (e) {}
       return;
     }
 
     if (this.editingWord) {
-      const idx = this.words.findIndex(w => w.id === this.editingWord!.id);
+      const idx = this.allWords.findIndex(w => w.id === this.editingWord!.id);
       if (idx !== -1) {
         const updatedWord: Word = {
-          id: this.words[idx].id,
+          id: this.allWords[idx].id,
           word: this.formWord.trim(),
           phonetic: this.formPhonetic.trim(),
           definition: this.formDefinition.trim(),
           example: this.formExample.trim(),
-          category: this.formCategory,
-          masteryLevel: this.words[idx].masteryLevel
+          category: this.formCategory || '高频',
+          masteryLevel: this.allWords[idx].masteryLevel
         };
-        this.words[idx] = updatedWord;
+        this.allWords[idx] = updatedWord;
       }
-      try { promptAction.showToast({ message: '单词已更新(本地)', duration: 2000 }); } catch {}
+      try { promptAction.showToast({ message: '单词已更新(本地)', duration: 2000 }); } catch (e) {}
     } else {
       const newWord: Word = {
         id: Date.now().toString(),
@@ -181,11 +187,11 @@ struct WordLibrary {
         phonetic: this.formPhonetic.trim(),
         definition: this.formDefinition.trim(),
         example: this.formExample.trim(),
-        category: this.formCategory,
+        category: this.formCategory || '高频',
         masteryLevel: 0
       };
-      this.words.unshift(newWord); // 添加到开头
-      try { promptAction.showToast({ message: '单词已添加(本地)', duration: 2000 }); } catch {}
+      this.allWords.unshift(newWord);
+      try { promptAction.showToast({ message: '单词已添加(本地)', duration: 2000 }); } catch (e) {}
     }
 
     await this.saveWords();
@@ -201,20 +207,20 @@ struct WordLibrary {
       });
 
       if (res.index === 1) {
-        const idx = this.words.findIndex(w => w.id === word.id);
+        const idx = this.allWords.findIndex(w => w.id === word.id);
         if (idx !== -1) {
-          this.words.splice(idx, 1);
+          this.allWords.splice(idx, 1);
           await this.saveWords();
           promptAction.showToast({ message: '删除成功(本地)', duration: 2000 });
         }
       }
-    } catch { }
+    } catch (e) {
+    }
   }
 
   build() {
     Stack() {
       Column({ space: 12 }) {
-        // 顶部栏
         Row() {
           Button() { Text('<').fontSize(24).fontWeight(FontWeight.Bold).fontColor('#333') }
           .onClick(() => router.back())
@@ -230,27 +236,52 @@ struct WordLibrary {
         }
         .width('100%').padding(12).backgroundColor(Color.White)
 
-        // 搜索 + 分类
+        Row({ space: 8 }) {
+          Button('删除缓存')
+            .height(34)
+            .width(112)
+            .fontSize(13)
+            .backgroundColor('#FFF1F0')
+            .fontColor('#D9363E')
+            .onClick(() => this.clearWordCache())
+
+          Text('已内置词库：四级/六级/雅思')
+            .layoutWeight(1)
+            .fontSize(12)
+            .fontColor('#666')
+            .textAlign(TextAlign.End)
+        }
+        .padding({ left: 12, right: 12 })
+
+        Row() {
+          Text(`词库来源: ${this.sourceLabel}`).fontSize(11).fontColor('#666')
+          Blank()
+          Text(`最近同步: ${this.syncAtLabel}`).fontSize(11).fontColor('#999')
+        }
+        .width('100%')
+        .padding({ left: 12, right: 12 })
+
         Row({ space: 12 }) {
           Search({ value: this.searchTerm, placeholder: '搜索单词...' })
             .layoutWeight(1)
             .height(40)
-            .onChange(v => this.searchTerm = v)
+            .onChange(v => {
+              this.searchTerm = v;
+              this.visibleCount = 30;
+              this.applyFilter();
+            })
 
           Select(this.selectOptions)
             .width(100)
             .height(40)
-            .value(this.selectedCategory === 'all' ? '全部分类' : this.selectedCategory)
+            .value(this.selectedCategory === 'all' ? '所有类别' : this.selectedCategory)
             .onSelect((_index: number, value: string) => {
-              if (value === '所有类别') {
-                this.selectedCategory = 'all';
-              } else {
-                this.selectedCategory = value;
-              }
+              this.selectedCategory = value === '所有类别' ? 'all' : value;
+              this.visibleCount = 30;
+              this.applyFilter();
             })
         }.padding({ left: 12, right: 12 })
 
-        // 单词列表
         List({ space: 12 }) {
           if (this.isLoading) {
             ListItem() {
@@ -259,13 +290,13 @@ struct WordLibrary {
                 Text('正在加载...').fontColor('#999')
               }.width('100%').justifyContent(FlexAlign.Center).padding(20)
             }
-          } else if (this.filteredWords().length === 0) {
+          } else if (this.words.length === 0) {
             ListItem() {
               Text('没有找到相关单词').width('100%').textAlign(TextAlign.Center).fontColor('#999').margin({top: 50})
             }
           }
 
-          ForEach(this.filteredWords(), (w: Word) => {
+          ForEach(this.words, (w: Word) => {
             ListItem() {
               Column() {
                 Row() {
@@ -278,7 +309,6 @@ struct WordLibrary {
                       .maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-                    // 标签显示分类和掌握度
                     Row({ space: 8 }) {
                       Text(w.category || '未分类')
                         .fontSize(10)
@@ -298,13 +328,12 @@ struct WordLibrary {
                   .layoutWeight(1)
                   .alignItems(HorizontalAlign.Start)
 
-                  // 操作按钮
                   Row({ space: 12 }) {
-                    Image($r('app.media.edit_icon')) // 使用编辑图标，或换成文本 'Edit'
+                    Image($r('app.media.edit_icon'))
                       .width(20).height(20).fillColor('#999')
                       .onClick(() => this.openForm(w))
 
-                    Image($r('app.media.delete_icon'))// 使用删除图标，或换成文本 'Del'
+                    Image($r('app.media.delete_icon'))
                       .width(20).height(20).fillColor('#FF3B30')
                       .onClick(() => this.deleteWord(w))
                   }
@@ -319,6 +348,20 @@ struct WordLibrary {
               .shadow({ radius: 5, color: '#05000000', offsetY: 2 })
             }
           })
+
+          if (this.words.length < this.totalFiltered) {
+            ListItem() {
+              Row() {
+                Text(`显示 ${this.words.length} / ${this.totalFiltered}，点击加载更多`)
+                  .fontSize(12)
+                  .fontColor('#007AFF')
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
+              .padding(14)
+              .onClick(() => this.loadMore())
+            }
+          }
         }
         .width('100%')
         .layoutWeight(1)
@@ -328,28 +371,31 @@ struct WordLibrary {
       .height('100%')
       .backgroundColor('#F5F5F5')
 
-      // 浮层表单 (保持原逻辑，微调样式)
       if (this.showForm) {
         Stack() {
           Column()
             .width('100%')
             .height('100%')
-            .backgroundColor('#80000000') // 半透明遮罩
+            .backgroundColor('#80000000')
             .onClick(() => this.closeForm())
 
           Column({ space: 16 }) {
             Text(this.editingWord ? '编辑单词' : '添加新单词').fontSize(20).fontWeight(FontWeight.Bold)
 
-            TextInput({ placeholder: '单词拼写', text: this.formWord }).onChange(v => this.formWord = v)
+            Row({ space: 8 }) {
+              TextInput({ placeholder: '单词拼写', text: this.formWord })
+                .onChange(v => this.formWord = v)
+                .layoutWeight(1)
+            }
             TextInput({ placeholder: '音标（可选）', text: this.formPhonetic }).onChange(v => this.formPhonetic = v)
+            TextInput({ placeholder: '例句（可选）', text: this.formExample }).onChange(v => this.formExample = v)
             TextArea({ placeholder: '中文释义', text: this.formDefinition }).onChange(v => this.formDefinition = v).height(80)
 
-            // 分类选择
             Row() {
               Text('分类: ').margin({ right: 10 })
-              Select([{ value: '日常' }, { value: '学习' }, { value: '工作' }, { value: '旅行' }, { value: '其他' }])
-                .value(this.formCategory)
-                .onSelect((_, v) => this.formCategory = v)
+              Select([{ value: '高频' }, { value: '学习' }, { value: '工作' }, { value: '日常' }, { value: '其他' }])
+                .value(this.formCategory || '高频')
+                .onSelect((_: number, v: string) => this.formCategory = v)
                 .height(40)
                 .backgroundColor('#F5F5F5')
                 .borderRadius(8)

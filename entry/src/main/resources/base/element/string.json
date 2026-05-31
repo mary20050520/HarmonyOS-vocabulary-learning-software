@@ -10,10 +10,10 @@
     },
     {
       "name": "module_desc",
-      "value": "module description"
+      "value": "巧计英语主模块"
     },
     { "name": "app_name",
-      "value": "MyApplication"
+      "value": "巧计英语"
     },
     {
       "name": "perm_internet_reason",
@@ -25,11 +25,11 @@
     },
     {
       "name": "EntryAbility_desc",
-      "value": "description"
+      "value": "巧计英语主能力"
     },
     {
       "name": "EntryAbility_label",
-      "value": "label"
+      "value": "巧计英语"
     }
   ]
 }

@@ -1,20 +1,18 @@
 import router from '@ohos.router';
-import { http } from '@kit.NetworkKit';
 import { preferences } from '@kit.ArkData';
 import { fileIo } from '@kit.CoreFileKit';
-import { AppConfig } from '../common/AppConfig';
+import { LocalDataService, type LocalStudyRecord } from '../common/LocalDataService';
+import { generateDailyPlan, resolveMode, type ReviewMode, type StudyRecordLite } from '../common/ReviewScheduler';
 
 interface LocalUserCache {
   userId: number;
 }
 
-interface StudyRecord {
-  date: string;
-}
-
-class RecordsResponse {
-  statusCode: number = 0;
-  data: StudyRecord[] = [];
+class StudyRecordLiteModel {
+  wordId: string = '';
+  date: string = '';
+  result: 'correct' | 'wrong' = 'wrong';
+  timeSpent: number = 0;
 }
 
 @Component
@@ -22,20 +20,17 @@ export struct StudyTab {
   @State learnedCount: number = 0;
   @State dailyGoal: number = 20;
   @State progressValue: number = 0;
+  @State planMode: ReviewMode = 'standard';
+  @State reviewDueCount: number = 0;
+  @State selectedReviewCount: number = 0;
+  @State selectedNewCount: number = 0;
 
-  // ---【核心修改 2：监听全局信号】---
-  // @StorageProp 关联全局的 'globalRefreshSignal'
-  // @Watch 监控这个值，一旦变化（MainPage 发信号了），就执行 'onSignalChange' 方法
   @StorageProp('globalRefreshSignal') @Watch('onSignalChange') refreshSignal: number = 0;
 
   aboutToAppear() {
     this.refreshData();
   }
 
-  // 这里的 onPageShow 是无效的，可以删掉，或者留着也无所谓，反正不执行
-  // onPageShow() { this.refreshData(); }
-
-  // ---【核心修改 3：信号变化时的回调】---
   onSignalChange() {
     console.info('StudyTab 收到刷新信号，开始更新数据...');
     this.refreshData();
@@ -50,6 +45,8 @@ export struct StudyTab {
     try {
       const prefs = await preferences.getPreferences(getContext(this), 'user_prefs');
       this.dailyGoal = await prefs.get('dailyGoal', 20) as number;
+      const savedMode = await prefs.get('planMode', 'standard') as string;
+      this.planMode = resolveMode(savedMode);
     } catch (e) {}
   }
 
@@ -67,39 +64,59 @@ export struct StudyTab {
         }
       }
 
-      if (userId === 0) return;
+      const rawRecords = await LocalDataService.listRecords(context, userId > 0 ? userId : 0);
 
-      const httpRequest = http.createHttp();
-      const url = `${AppConfig.BASE_URL}/Records/List?userId=${userId}`;
-      // 添加时间戳防止缓存
-      const noCacheUrl = `${url}&t=${new Date().getTime()}`;
+      const today = new Date();
+      const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
-      const resp = await httpRequest.request(noCacheUrl, { method: http.RequestMethod.GET });
+      const todayRecords = rawRecords.filter(item => {
+        return item.date.includes(todayStr) || item.date.startsWith(todayStr);
+      });
 
-      if (resp.responseCode === 200) {
-        const res = JSON.parse(resp.result as string) as RecordsResponse;
-        if (res.statusCode === 200 && res.data) {
-          const today = new Date();
-          const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      this.learnedCount = todayRecords.length;
+      const goal = this.dailyGoal > 0 ? this.dailyGoal : 20;
+      this.progressValue = Math.min((this.learnedCount / goal) * 100, 100);
 
-          const todayRecords = res.data.filter(item => {
-            return item.date.includes(todayStr) || item.date.startsWith(todayStr);
-          });
-
-          this.learnedCount = todayRecords.length;
-          // 防止分母为0导致计算错误
-          const goal = this.dailyGoal > 0 ? this.dailyGoal : 20;
-          this.progressValue = Math.min((this.learnedCount / goal) * 100, 100);
-        }
-      }
+      await this.updatePlanSummary(this.convertRecords(rawRecords));
     } catch (e) {
       console.error('获取进度失败:', JSON.stringify(e));
     }
   }
 
+  private async updatePlanSummary(records: StudyRecordLite[]) {
+    try {
+      const wordsResult = await LocalDataService.getWords(getContext(this));
+
+      const plan = generateDailyPlan(wordsResult, records, {
+        dailyGoal: this.dailyGoal,
+        mode: this.planMode
+      });
+
+      this.reviewDueCount = plan.reviewDueCount;
+      this.selectedReviewCount = plan.selectedReviewCount;
+      this.selectedNewCount = plan.selectedNewCount;
+    } catch (e) {
+      this.reviewDueCount = 0;
+      this.selectedReviewCount = 0;
+      this.selectedNewCount = 0;
+    }
+  }
+
+  private convertRecords(rawRecords: LocalStudyRecord[]): StudyRecordLite[] {
+    const list: StudyRecordLite[] = [];
+    rawRecords.forEach((item: LocalStudyRecord) => {
+      const model = new StudyRecordLiteModel();
+      model.wordId = item.wordId || '';
+      model.date = item.date || '';
+      model.result = item.result === 'correct' ? 'correct' : 'wrong';
+      model.timeSpent = Number(item.timeSpent) || 0;
+      list.push(model as StudyRecordLite);
+    });
+    return list;
+  }
+
   build() {
     Column() {
-      // 顶部标题
       Text('学习中心')
         .fontSize(24)
         .fontWeight(FontWeight.Bold)
@@ -108,7 +125,6 @@ export struct StudyTab {
 
       Scroll() {
         Column({ space: 24 }) {
-          // 1. 学习进度卡片
           Column() {
             Row() {
               Text('今日任务').fontSize(16).fontWeight(FontWeight.Bold)
@@ -117,11 +133,28 @@ export struct StudyTab {
             }.width('100%').margin({ bottom: 10 })
 
             Progress({ value: this.learnedCount, total: this.dailyGoal, type: ProgressType.Linear })
-              .color('#007AFF')
+              .color(this.getModeColor())
               .style({ strokeWidth: 10 })
 
             Text(`已学习 ${this.learnedCount}/${this.dailyGoal} 个单词`)
               .fontSize(12).fontColor('#999').margin({ top: 8 })
+
+            Row() {
+              Text(`新词 ${this.selectedNewCount} · 复习 ${this.selectedReviewCount}`)
+                .fontSize(12)
+                .fontColor('#666')
+              Blank()
+              Text(`${this.getModeLabel()}模式`)
+                .fontSize(12)
+                .fontColor('#007AFF')
+            }
+            .width('100%')
+            .margin({ top: 10 })
+
+            Text(`待复习池 ${this.reviewDueCount} 词（艾宾浩斯调度）`)
+              .fontSize(11)
+              .fontColor('#999')
+              .margin({ top: 6 })
           }
           .width('92%')
           .padding(20)
@@ -129,7 +162,6 @@ export struct StudyTab {
           .borderRadius(16)
           .shadow({ radius: 10, color: '#05000000', offsetY: 5 })
 
-          // 2. 核心功能入口
           Column({ space: 16 }) {
             Text('开始学习').fontSize(18).fontWeight(FontWeight.Bold).width('92%')
 
@@ -186,5 +218,25 @@ export struct StudyTab {
     .onClick(() => {
       router.pushUrl({ url: pageUrl });
     })
+  }
+
+  private getModeLabel(): string {
+    if (this.planMode === 'sprint') {
+      return '冲刺计策';
+    }
+    if (this.planMode === 'light') {
+      return '轻量计策';
+    }
+    return '标准计策';
+  }
+
+  private getModeColor(): string {
+    if (this.planMode === 'sprint') {
+      return '#FF9800';
+    }
+    if (this.planMode === 'light') {
+      return '#4CAF50';
+    }
+    return '#007AFF';
   }
 }

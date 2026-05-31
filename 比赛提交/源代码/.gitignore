@@ -1,0 +1,27 @@
+# HarmonyOS
+oh_modules/
+.hvigor/
+**/build/
+**/build/default/
+.cxx
+.clangd
+.clang-format
+.clang-tidy
+.appanalyzer
+
+# IDE
+.idea/
+local.properties
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node (if any)
+node_modules/
+
+# Test
+**/.test/
+
+# Preview
+entry/.preview/

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap');
+  body { font-family: 'Noto Sans SC','Microsoft YaHei',sans-serif; background:#fff; display:flex; justify-content:center; padding:60px 20px; color:#222; }
+  .arch { width:680px; }
+  h2 { text-align:center; font-size:18px; font-weight:600; margin-bottom:4px; }
+  .sub { text-align:center; font-size:12px; color:#777; margin-bottom:28px; }
+  .layer { border:1.5px solid #333; padding:14px 18px; position:relative; margin-bottom:2px; }
+  .tag { position:absolute; left:12px; top:-10px; background:#fff; padding:0 8px; font-size:11px; font-weight:600; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+  .box { border:1px solid #555; padding:6px 12px; font-size:11px; white-space:nowrap; border-radius:2px; }
+  .box b { font-weight:600; }
+  .arr { text-align:center; padding:6px 0; font-size:12px; color:#777; }
+  .note { text-align:center; font-size:10px; color:#aaa; margin-top:20px; }
+</style>
+</head>
+<body>
+<div class="arch">
+
+<h2>巧计英语 — 五层总体架构</h2>
+<p class="sub">HarmonyOS 5.1 · ArkTS + ArkUI</p>
+
+<!-- L5 -->
+<div class="layer">
+  <span class="tag">L5 终端层</span>
+  <div class="row">
+    <div class="box">HarmonyOS 手机 (API 12+)</div>
+    <div class="box">DevEco Studio · Hvigor · ohpm</div>
+  </div>
+</div>
+<div class="arr">&#8595; UIAbility 启动</div>
+
+<!-- L4 -->
+<div class="layer">
+  <span class="tag">L4 应用层</span>
+  <div class="row">
+    <div class="box"><b>认证</b> Login / Register</div>
+    <div class="box"><b>主框架</b> MainPage (Tab)</div>
+    <div class="box"><b>学习</b> WordLearning / Carousel / Listening</div>
+    <div class="box"><b>工具</b> WordLibrary / Records / Favorites</div>
+    <div class="box"><b>个人</b> MineTab / Settings / EditProfile</div>
+  </div>
+</div>
+<div class="arr">&#8595; 服务调用</div>
+
+<!-- L3 -->
+<div class="layer">
+  <span class="tag">L3 服务层</span>
+  <div class="row">
+    <div class="box"><b>ReviewScheduler</b> 艾宾浩斯引擎</div>
+    <div class="box"><b>LocalDataService</b> 数据中枢</div>
+    <div class="box">LocalAuthService 认证</div>
+    <div class="box">PronunciationPlayer 发音</div>
+    <div class="box">WordApiService 查词</div>
+    <div class="box">FavoriteManager 收藏</div>
+  </div>
+</div>
+<div class="arr">&#8595; Preferences · fileIo · AppStorage</div>
+
+<!-- L2 -->
+<div class="layer">
+  <span class="tag">L2 本地数据层</span>
+  <div class="row">
+    <div class="box">Preferences 键值存储 (4命名空间)</div>
+    <div class="box">fileIo 沙箱文件 (会话·头像·音频)</div>
+    <div class="box">AppStorage 全局状态</div>
+  </div>
+</div>
+<div class="arr">&#8595; HTTP 请求</div>
+
+<!-- L1 -->
+<div class="layer">
+  <span class="tag">L1 外部资源层</span>
+  <div class="row">
+    <div class="box">GitHub 词库 (CET-4/6/IELTS)</div>
+    <div class="box">有道发音 API</div>
+    <div class="box">有道词典 API</div>
+    <div class="box">.NET 后端 API</div>
+  </div>
+</div>
+
+<p class="note">上层依赖下层 · 单向解耦 · 同级模块无横向依赖</p>
+
+</div>
+</body>
+</html>

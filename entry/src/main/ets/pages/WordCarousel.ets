@@ -1,13 +1,13 @@
 import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
-import { preferences } from '@kit.ArkData';
-import { http } from '@kit.NetworkKit';
-import { AppConfig } from '../common/AppConfig';
+import { fileIo } from '@kit.CoreFileKit';
+import { common } from '@kit.AbilityKit';
 import { FavoriteManager } from '../common/FavoriteManager';
-import { media } from '@kit.MediaKit';
+import { LocalDataService } from '../common/LocalDataService';
+import { PronunciationPlayer } from '../common/PronunciationPlayer';
 
-interface Word { id: string; word: string; phonetic?: string; definition: string; example?: string; }
-class WordsResponse { statusCode: number = 0; data: Word[] = []; }
+interface Word { id: string; word: string; phonetic?: string; definition: string; example?: string; category?: string; masteryLevel?: number; }
+interface LocalUserCache { userId?: number; }
 
 @Entry
 @Component
@@ -17,9 +17,7 @@ struct WordCarousel {
   @State isLoading: boolean = true;
   @State isFavorite: boolean = false;
 
-  // 1. 引入 Swiper 控制器
   private swiperController: SwiperController = new SwiperController();
-  private avPlayer?: media.AVPlayer;
 
   aboutToAppear() {
     this.loadData();
@@ -27,19 +25,59 @@ struct WordCarousel {
 
   private async loadData() {
     try {
-      const httpRequest = http.createHttp();
-      const resp = await httpRequest.request(`${AppConfig.BASE_URL}/Words/List`, { method: http.RequestMethod.GET });
-      if (resp.responseCode === 200) {
-        const res = JSON.parse(resp.result as string) as WordsResponse;
-        if (res.statusCode === 200) {
-          this.words = res.data;
-          this.checkFavorite();
+      const context = getContext(this);
+      const userId = this.loadUserId(context);
+      const rawWords = await LocalDataService.getWords(getContext(this)) as Word[];
+      const records = await LocalDataService.listRecords(context, userId);
+      const reviewedWordIds = new Set<string>();
+
+      records.forEach(item => {
+        if (item.wordId && item.wordId.trim().length > 0) {
+          reviewedWordIds.add(item.wordId);
         }
+      });
+
+      const learnedWords = rawWords.filter(item => reviewedWordIds.has(item.id));
+      this.words = this.shuffleWords(learnedWords);
+      this.currentIndex = 0;
+      if (this.words.length > 0) {
+        this.checkFavorite();
+        LocalDataService.applyExamplesToWords(getContext(this), this.words).then(() => {
+          this.words = this.words.slice();
+        });
       }
     } catch (e) {
     } finally {
       this.isLoading = false;
     }
+  }
+
+  private loadUserId(context: common.Context): number {
+    try {
+      const filePath = context.filesDir + '/user_info.json';
+      if (!fileIo.accessSync(filePath)) {
+        return 0;
+      }
+      const content = fileIo.readTextSync(filePath);
+      if (!content || content.length === 0) {
+        return 0;
+      }
+      const userInfo = JSON.parse(content) as LocalUserCache;
+      return userInfo.userId || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  private shuffleWords(list: Word[]): Word[] {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const temp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = temp;
+    }
+    return arr;
   }
 
   private async checkFavorite() {
@@ -50,21 +88,16 @@ struct WordCarousel {
   }
 
   private async toggleFav() {
+    if (this.words.length === 0) {
+      return;
+    }
     const w = this.words[this.currentIndex];
     this.isFavorite = await FavoriteManager.toggleFavorite(getContext(this), w.id);
     promptAction.showToast({ message: this.isFavorite ? '已收藏' : '取消收藏' });
   }
 
   private async playAudio(word: string) {
-    try {
-      if (this.avPlayer) { await this.avPlayer.release(); }
-      this.avPlayer = await media.createAVPlayer();
-      this.avPlayer.on('stateChange', (state) => {
-        if (state === 'initialized') this.avPlayer?.prepare();
-        if (state === 'prepared') this.avPlayer?.play();
-      });
-      this.avPlayer.url = `https://dict.youdao.com/dictvoice?audio=${word}&type=2`;
-    } catch (e) {}
+    await PronunciationPlayer.play(word, getContext(this));
   }
 
   build() {
@@ -83,6 +116,30 @@ struct WordCarousel {
 
       if (this.isLoading) {
         LoadingProgress().width(50).height(50).margin({ top: 100 })
+      } else if (this.words.length === 0) {
+        Column({ space: 12 }) {
+          Text('暂无可复习单词')
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#333')
+
+          Text('先去"单词学习"完成学习后，这里才会出现复习词。')
+            .fontSize(14)
+            .fontColor('#999')
+            .textAlign(TextAlign.Center)
+
+          Button('去单词学习')
+            .height(44)
+            .fontColor(Color.White)
+            .backgroundColor('#007AFF')
+            .borderRadius(14)
+            .onClick(() => {
+              router.pushUrl({ url: 'pages/WordLearning' });
+            })
+        }
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .padding({ left: 24, right: 24 })
       } else {
         // 2. 卡片轮播 (绑定控制器)
         Swiper(this.swiperController) {

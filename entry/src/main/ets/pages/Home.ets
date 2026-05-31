@@ -1,31 +1,54 @@
 import router from '@ohos.router';
-import { http } from '@kit.NetworkKit';
 import promptAction from '@ohos.promptAction';
 import { preferences } from '@kit.ArkData';
-import { AppConfig } from '../common/AppConfig';
+import { fileIo } from '@kit.CoreFileKit';
+import { LocalDataService } from '../common/LocalDataService';
 
 interface BannerInfo {
   id: number;
   title: string;
   subtitle: string;
-  imageUrl: string;
 }
 
 @Component
 export struct HomeTab {
   @State username: string = '用户';
-  @State studyGoal: number = 20; // 每日目标
-  @State searchKeyword: string = ''; // 搜索关键词
+  @State studyGoal: number = 20;
+  @State searchKeyword: string = '';
+  @State planMode: string = 'standard';
+  @State learnedCount: number = 0;
+  @State progressPercent: number = 0;
+  @StorageProp('globalRefreshSignal') @Watch('onSignalChange') refreshSignal: number = 0;
 
-  // 轮播图数据
   private banners: BannerInfo[] = [
-    { id: 1, title: '每日晨读', subtitle: '练就地道口语', imageUrl: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?q=80&w=1000&auto=format&fit=crop' },
-    { id: 2, title: '词汇挑战', subtitle: 'PK单词量', imageUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=1000&auto=format&fit=crop' },
-    { id: 3, title: '新概念', subtitle: '经典教材', imageUrl: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=1000&auto=format&fit=crop' }
+    { id: 1, title: '巧计英语', subtitle: '以计算代替死记，艾宾浩斯智能调度' },
+    { id: 2, title: '三模式计策', subtitle: '标准·冲刺·轻量，切换学习节奏' },
+    { id: 3, title: '全场景流转', subtitle: '碎片时间高效利用，随时随地背单词' }
+  ];
+
+  private bannerImages: Resource[] = [
+    $r('app.media.banner1'),
+    $r('app.media.banner2'),
+    $r('app.media.banner3')
   ];
 
   aboutToAppear() {
     this.loadUserInfo();
+    this.loadPlanSettings();
+    this.loadTodayProgress();
+  }
+
+  onSignalChange() {
+    this.loadPlanSettings();
+    this.loadTodayProgress();
+  }
+
+  private getTodayStr(): string {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   }
 
   private async loadUserInfo() {
@@ -35,13 +58,41 @@ export struct HomeTab {
     } catch (e) {}
   }
 
-  // ---搜索跳转 ---
+  private async loadPlanSettings() {
+    try {
+      const prefs = await preferences.getPreferences(getContext(this), 'user_prefs');
+      this.studyGoal = await prefs.get('dailyGoal', 20) as number;
+      this.planMode = await prefs.get('planMode', 'standard') as string;
+    } catch (e) {}
+  }
+
+  private async loadTodayProgress() {
+    try {
+      let userId = 0;
+      const ctx = getContext(this);
+      const fp = ctx.filesDir + '/user_info.json';
+      if (fileIo.accessSync(fp)) {
+        const content = fileIo.readTextSync(fp);
+        if (content) {
+          const userInfo = JSON.parse(content) as Record<string, number>;
+          userId = userInfo['userId'] ?? 0;
+        }
+      }
+      const raw = await LocalDataService.listRecords(ctx, userId);
+      const today = this.getTodayStr();
+      const count = raw.filter(r => r.date && r.date.startsWith(today)).length;
+      this.learnedCount = count;
+      const g = this.studyGoal > 0 ? this.studyGoal : 20;
+      this.progressPercent = Math.min(Math.round((count / g) * 100), 100);
+    } catch (e) {
+    }
+  }
+
   private handleSearch() {
     if (!this.searchKeyword.trim()) {
       promptAction.showToast({ message: '请输入单词' });
       return;
     }
-    // 跳转到单词库，并传递搜索参数
     router.pushUrl({
       url: 'pages/WordLibrary',
       params: { keyword: this.searchKeyword }
@@ -50,7 +101,6 @@ export struct HomeTab {
 
   build() {
     Column() {
-      // 顶部搜索栏
       Row() {
         Search({ value: this.searchKeyword, placeholder: '' })
           .width('100%')
@@ -73,10 +123,9 @@ export struct HomeTab {
 
       Scroll() {
         Column({ space: 24 }) {
-          // --- 欢迎区 ---
           Row() {
             Column({ space: 4 }) {
-              Text(`Hi, ${this.username} 👋`)
+              Text(`Hi, ${this.username}`)
                 .fontSize(26).fontWeight(FontWeight.Bold).fontColor('#333')
               Text('今天也要加油背单词哦！')
                 .fontSize(14).fontColor('#999')
@@ -84,15 +133,13 @@ export struct HomeTab {
           }
           .width('100%').padding({ left: 20, top: 10 })
 
-          // --- 轮播图 ---
           Swiper() {
-            ForEach(this.banners, (item: BannerInfo) => {
+            ForEach(this.banners, (item: BannerInfo, index: number) => {
               Stack({ alignContent: Alignment.BottomStart }) {
-                Image(item.imageUrl).width('100%').height('100%').borderRadius(16).objectFit(ImageFit.Cover)
-                // 渐变遮罩
+                Image(this.bannerImages[index]).width('100%').height('100%').borderRadius(16).objectFit(ImageFit.Cover)
                 Column()
                   .width('100%').height('100%').borderRadius(16)
-                  .linearGradient({ angle: 180, colors: [['#00000000', 0.5], ['#CC000000', 1.0]] })
+                  .linearGradient({ angle: 180, colors: [['#00000000', 0.3], ['#66000000', 1.0]] })
 
                 Column() {
                   Text(item.title).fontSize(20).fontColor(Color.White).fontWeight(FontWeight.Bold)
@@ -103,9 +150,7 @@ export struct HomeTab {
           }
           .autoPlay(true).height(160).indicator(true)
 
-          // --- 每日目标 ---
           Stack() {
-            // 背景装饰
             Image($r('app.media.app1'))
               .width(100).height(100).opacity(0.05).position({ x: '70%', y: -10 })
 
@@ -138,6 +183,12 @@ export struct HomeTab {
                 })
 
               Text('拖动调整计划，积少成多！').fontSize(12).fontColor('#999').margin({ top: 12 })
+
+              Row({ space: 8 }) {
+                this.ModeChip('标准', 'standard')
+                this.ModeChip('冲刺', 'sprint')
+                this.ModeChip('轻量', 'light')
+              }.width('100%').margin({ top: 8 })
             }
             .padding(20)
           }
@@ -146,28 +197,40 @@ export struct HomeTab {
           .borderRadius(20)
           .shadow({ radius: 15, color: '#08000000', offsetY: 5 })
 
-          // --- 每日单词卡片 ---
           Column() {
             Row() {
-              Text('Word of the Day').fontSize(12).fontColor('#007AFF').fontWeight(FontWeight.Bold)
+              Text('每日单词').fontSize(14).fontColor('#007AFF').fontWeight(FontWeight.Bold)
               Blank()
-              Image($r('app.media.ml_icon')).width(20).height(20).opacity(0.5) // 发音图标占位
-            }.width('100%').margin({ bottom: 8 })
+              Text(this.getTodayStr()).fontSize(12).fontColor('#999')
+            }.width('100%').margin({ bottom: 10 })
 
-            Text('Serendipity').fontSize(32).fontWeight(FontWeight.Bold).fontColor('#333')
-            Text('/ˌserənˈdɪpəti/').fontSize(14).fontColor('#666').fontStyle(FontStyle.Italic).margin({ bottom: 12 })
+            Row() {
+              Text(`${this.learnedCount}`).fontSize(40).fontWeight(FontWeight.Bold).fontColor('#333')
+              Text(` / ${this.studyGoal}`).fontSize(20).fontColor('#999')
+              Blank()
+              Text(`${this.progressPercent}%`).fontSize(24).fontWeight(FontWeight.Bold).fontColor('#007AFF')
+            }.width('100%').margin({ bottom: 12 })
 
-            Divider().color('#F0F0F0').strokeWidth(1).margin({ bottom: 12 })
+            Progress({ value: this.learnedCount, total: this.studyGoal > 0 ? this.studyGoal : 1, type: ProgressType.Linear })
+              .color(this.progressPercent >= 100 ? '#4CAF50' : '#007AFF')
+              .backgroundColor('#E8E8E8')
+              .height(8)
 
-            Text('n. 意外发现珍奇事物的本领；机缘凑巧。').fontSize(16).fontColor('#555')
+            Row() {
+              Text(this.progressPercent >= 100 ? '今日目标达成！' : `还需学习 ${Math.max(0, this.studyGoal - this.learnedCount)} 个单词`)
+                .fontSize(12)
+                .fontColor(this.progressPercent >= 100 ? '#4CAF50' : '#999')
+                .margin({ top: 8 })
+              Blank()
+              Text(`· ${this.getModeLabel()}模式`).fontSize(11).fontColor('#666')
+            }.width('100%')
           }
           .width('90%')
-          .padding(24)
+          .padding(20)
           .backgroundColor(Color.White)
           .borderRadius(20)
           .shadow({ radius: 15, color: '#08000000', offsetY: 5 })
 
-          // --- 常用功能  ---
           Column({ space: 12 }) {
             Text('常用功能').fontSize(18).fontWeight(FontWeight.Bold).width('90%')
 
@@ -190,21 +253,48 @@ export struct HomeTab {
     .height('100%').backgroundColor('#F7F8FA')
   }
 
-  // 功能入口组件
   @Builder FeatureItem(icon: string, title: string, url: string, color: string) {
-    Column() {
-      Text(icon).fontSize(32).margin({ bottom: 8 })
-      Text(title).fontSize(16).fontWeight(FontWeight.Medium).fontColor('#333')
+    Column({ space: 8 }) {
+      Text(icon).fontSize(28)
+      Text(title).fontSize(14).fontWeight(FontWeight.Medium).fontColor('#333')
     }
     .width('100%').height(100).backgroundColor(color).borderRadius(16)
+    .shadow({ radius: 8, color: '#08000000', offsetY: 4 })
     .justifyContent(FlexAlign.Center)
     .onClick(() => {
-      // 核心修复：确保这里能跳转
       router.pushUrl({ url: url }).catch((err: Error) => {
-        console.error(`跳转失败: ${err.message}`);
-        // 如果页面未注册，提示用户
         promptAction.showToast({ message: '该功能正在开发中...' });
       });
     })
+  }
+
+  private getModeLabel(): string {
+    if (this.planMode === 'sprint') return '冲刺计策';
+    if (this.planMode === 'light') return '轻量计策';
+    return '标准计策';
+  }
+
+  private async setPlanMode(mode: string) {
+    this.planMode = mode;
+    try {
+      const prefs = await preferences.getPreferences(getContext(this), 'user_prefs');
+      await prefs.put('planMode', mode);
+      await prefs.flush();
+      AppStorage.setOrCreate('globalRefreshSignal', Date.now());
+    } catch (e) {}
+  }
+
+  @Builder
+  ModeChip(label: string, mode: string) {
+    Button(label)
+      .layoutWeight(1)
+      .height(32)
+      .fontSize(12)
+      .borderRadius(16)
+      .fontColor(this.planMode === mode ? Color.White : '#666')
+      .backgroundColor(this.planMode === mode ? '#007AFF' : '#F3F4F6')
+      .onClick(() => {
+        this.setPlanMode(mode);
+      })
   }
 }

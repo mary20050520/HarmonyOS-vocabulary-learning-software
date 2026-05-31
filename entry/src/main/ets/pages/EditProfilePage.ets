@@ -8,6 +8,13 @@ struct EditProfilePage {
   @State newNickname: string = '';
   @State signature: string = '';
 
+  private showToastSafe(message: string): void {
+    try {
+      promptAction.showToast({ message });
+    } catch (e) {
+    }
+  }
+
   aboutToAppear() {
     this.loadCurrentInfo();
   }
@@ -22,7 +29,7 @@ struct EditProfilePage {
 
   async saveProfile() {
     if (this.newNickname.trim() === '') {
-      promptAction.showToast({ message: '昵称不能为空' });
+      this.showToastSafe('昵称不能为空');
       return;
     }
 
@@ -35,16 +42,15 @@ struct EditProfilePage {
       AppStorage.setOrCreate('currentUsername', this.newNickname);
       AppStorage.setOrCreate('currentSignature', this.signature);
 
-      promptAction.showToast({ message: '保存成功' });
+      this.showToastSafe('保存成功');
       setTimeout(() => { router.back(); }, 500);
     } catch (e) {
-      promptAction.showToast({ message: '保存失败' });
+      this.showToastSafe('保存失败');
     }
   }
 
   build() {
     Column() {
-      // 顶部导航
       Row() {
         Button() { Text('<').fontSize(24).fontColor('#333') }
         .type(ButtonType.Normal).backgroundColor(Color.Transparent)
@@ -55,7 +61,6 @@ struct EditProfilePage {
       }.width('100%').padding(12).backgroundColor(Color.White)
 
       Column({ space: 20 }) {
-        // 昵称输入
         Column({ space: 8 }) {
           Text('昵称').fontSize(14).fontColor('#666')
           TextInput({ text: this.newNickname, placeholder: '请输入昵称' })
@@ -65,7 +70,6 @@ struct EditProfilePage {
             .onChange((val) => this.newNickname = val)
         }.alignItems(HorizontalAlign.Start).width('100%')
 
-        // 签名输入
         Column({ space: 8 }) {
           Text('个性签名').fontSize(14).fontColor('#666')
           TextArea({ text: this.signature, placeholder: '介绍一下自己吧...' })
