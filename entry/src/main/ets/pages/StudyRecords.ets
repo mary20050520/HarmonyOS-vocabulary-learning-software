@@ -61,8 +61,8 @@ struct StudyRecords {
       try {
         const context = getContext(this);
         const filePath = context.filesDir + '/user_info.json';
-        if (fileIo.accessSync(filePath)) {
-          const content = fileIo.readTextSync(filePath);
+        if (await fileIo.access(filePath)) {
+          const content: string = await fileIo.readText(filePath);
           if (content) {
             const userInfo = JSON.parse(content) as LocalUserCache;
             userId = userInfo.userId || 0;
