@@ -31,6 +31,7 @@ struct Login {
   @State rememberMe: boolean = false;
   @State isLoading: boolean = false;
 
+  private formEdited: boolean = false;
   private readonly FILE_NAME = 'user_info.json';
 
   private showToast(message: string): void {
@@ -46,12 +47,10 @@ struct Login {
       const context = getContext(this);
       const filePath = context.filesDir + '/' + this.FILE_NAME;
 
-      if (fileIo.accessSync(filePath)) {
-        const file = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
-        const content = fileIo.readTextSync(filePath);
-        fileIo.closeSync(file);
+      if (await fileIo.access(filePath)) {
+        const content: string = await fileIo.readText(filePath);
 
-        if (content) {
+        if (content && !this.formEdited) {
           const cache = JSON.parse(content) as LocalUserCache;
           this.username = cache.savedUsername || '';
           this.password = cache.savedPassword || '';
@@ -219,6 +218,7 @@ struct Login {
       .borderRadius(8)
       .enabled(!this.isLoading)
       .onChange((value: string) => {
+        this.formEdited = true;
         this.username = value;
       })
   }
@@ -234,6 +234,7 @@ struct Login {
       .type(InputType.Password)
       .enabled(!this.isLoading)
       .onChange((value: string) => {
+        this.formEdited = true;
         this.password = value;
       })
   }
@@ -245,6 +246,7 @@ struct Login {
         .select(this.rememberMe)
         .enabled(!this.isLoading)
         .onChange((value: boolean) => {
+          this.formEdited = true;
           this.rememberMe = value;
         })
       Text('记住我')

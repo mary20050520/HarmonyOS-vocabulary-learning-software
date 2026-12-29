@@ -71,8 +71,8 @@ export struct HomeTab {
       let userId = 0;
       const ctx = getContext(this);
       const fp = ctx.filesDir + '/user_info.json';
-      if (fileIo.accessSync(fp)) {
-        const content = fileIo.readTextSync(fp);
+      if (await fileIo.access(fp)) {
+        const content: string = await fileIo.readText(fp);
         if (content) {
           const userInfo = JSON.parse(content) as Record<string, number>;
           userId = userInfo['userId'] ?? 0;
